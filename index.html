@@ -7,6 +7,9 @@
   <meta name="description" content="Harshit — Postdoctoral Researcher, Audio-Visual Computing Group, IT University of Copenhagen. Research in 3D reconstruction, neural rendering, and digital twins." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=Lato:wght@300;400;700&display=swap" rel="stylesheet" />
+  <script type="importmap">
+  { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+  </script>
   <style>
     :root {
       --bg: #f7f5f0;
@@ -209,6 +212,16 @@
       box-shadow: 0 16px 40px var(--shadow);
     }
     .hero-visual canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .hero-visual.is-morph {
+      background: radial-gradient(70% 70% at 55% 45%, #0f1a2a 0%, transparent 72%), #06080c;
+      border-color: #1c2430;
+    }
+    .hero-visual.is-morph #heroCanvas { display: none; }
+    .hero-cloud { position: absolute; inset: 0; }
+    .hero-visual.is-morph .hero-visual-label {
+      color: #8d9aab; background: rgba(6, 8, 12, 0.6); border-color: #1c2430; pointer-events: none;
+    }
+    .hero-visual.is-morph .hero-visual-label b { color: #9fd8ff; font-weight: 500; }
     .hero-visual-label {
       position: absolute; bottom: 12px; left: 14px; z-index: 2;
       font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: 0.08em;
@@ -503,9 +516,10 @@
             <span class="chip">Geometric Modelling</span>
           </div>
         </div>
-        <div class="hero-visual" aria-hidden="true">
+        <div class="hero-visual" id="heroVisual" aria-hidden="true">
           <canvas id="heroCanvas"></canvas>
-          <span class="hero-visual-label">Point cloud live</span>
+          <div class="hero-cloud" id="heroCloud"></div>
+          <span class="hero-visual-label" id="heroCloudLabel">Point cloud live</span>
         </div>
       </div>
     </div>
@@ -1109,8 +1123,8 @@
     }, { passive: true });
   })();
 
-  // Hero visual: generative point-cloud / network canvas
-  (function () {
+  // Hero visual fallback: 2D point-cloud / network canvas (used only if WebGL or three.js fails)
+  window.startHeroFallback = function () {
     const canvas = document.getElementById('heroCanvas');
     if (!canvas || !canvas.getContext) return;
     const ctx = canvas.getContext('2d');
@@ -1212,7 +1226,30 @@
     if (themeBtn) themeBtn.addEventListener('click', function () { setTimeout(draw, 60); });
 
     start();
-  })();
+  };
+</script>
+
+<script type="module">
+  // Hero visual: morphing three.js point cloud (assets/morph-cloud.js)
+  const box = document.getElementById('heroVisual');
+  const label = document.getElementById('heroCloudLabel');
+  const names = { crystal: 'Crystal', sphere: 'Sphere', knot: 'Torus knot', wave: 'Wave field', nebula: 'Nebula' };
+  import('./assets/morph-cloud.js')
+    .then(({ createMorphCloud }) => {
+      box.classList.add('is-morph');
+      createMorphCloud(document.getElementById('heroCloud'), {
+        shapes: Object.keys(names),
+        autoMorph: 7000,
+        fireflies: 24,
+        onMorph: (n) => { label.innerHTML = 'Point cloud · <b>' + (names[n] || n) + '</b>'; },
+      });
+      label.innerHTML = 'Point cloud · <b>Crystal</b>';
+    })
+    .catch((err) => {
+      console.warn('Morph cloud unavailable, using 2D fallback.', err);
+      box.classList.remove('is-morph');
+      window.startHeroFallback && window.startHeroFallback();
+    });
 </script>
 
 </body>
