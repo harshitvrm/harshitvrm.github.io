@@ -13,14 +13,15 @@ import * as THREE from 'three';
 
 export const DEFAULTS = {
   shapes: ['crystal', 'sphere', 'knot', 'wave', 'nebula'], // built-ins, or { name, source }
-  count: null,            // points; null → 6000 desktop / 3500 narrow screens
+  fit: 'contain',         // 'contain' = shape in the middle; 'banner' = stretched across the full width
+  count: null,            // points; null → contain 6000/3500, banner 9000/4500 (desktop/narrow)
   links: null,            // neighbour lines; null → 35% of count
-  linkDistance: 0.22,     // max line length (shapes are normalised to radius 1.4)
+  linkDistance: null,     // max line length; null → 0.22 contain, 0.15 banner (shapes normalised to radius 1.4)
   radius: 1.4,
-  colors: ['#7cc4ff', '#bfe6ff', '#ffffff'], // point gradient
-  accent: '#b8a2ff',      // a few accent points
-  accentRatio: 0.03,
-  lineColor: '#9fd8ff',
+  palette: 'ice',         // a PALETTES name or up to 8 colours
+  colorMode: 'random',    // 'random' = each point keeps one colour; 'sweep' = gradient across the screen that drifts
+  sweepSpeed: 0.03,       // palette cycles per second in sweep mode
+  lineColor: null,        // null = lines take the point colours; or a fixed colour
   lineOpacity: 0.22,
   pointSize: 2.4,         // px at the default camera distance
   scatter: 0.55,          // how far points burst out mid-morph
@@ -34,6 +35,14 @@ export const DEFAULTS = {
   cameraDistance: 4.2,
   fov: 45,
   seed: 7,
+};
+
+export const PALETTES = {
+  ice: ['#7cc4ff', '#bfe6ff', '#ffffff', '#9fd8ff', '#b8a2ff'],
+  // fluorescent, ordered so the sweep gradient flows pink → orange → yellow → lime → cyan → violet
+  neon: ['#ff2bd6', '#ff7a00', '#fff200', '#b6ff00', '#00f0ff', '#8f5cff'],
+  acid: ['#b6ff00', '#00ff9c', '#00f0ff', '#fff200'],
+  sunset: ['#ff2bd6', '#ff3864', '#ff7a00', '#ffd319'],
 };
 
 /* ------------------------------------------------------------------ shaders */
@@ -58,37 +67,54 @@ const MORPH_GLSL = /* glsl */ `
   }
 `;
 
+// Colour: 'random' gives each point one palette colour; 'sweep' maps the palette across the screen.
+const COLOR_GLSL = /* glsl */ `
+  uniform vec3 uPalette[8];
+  uniform float uPaletteSize;
+  uniform float uColorMode;   // 0 random, 1 sweep
+  uniform float uSpan;        // half the visible width in world units
+  uniform float uSweepSpeed;
+  attribute float aTint;
+  vec3 paletteColor(float i) {
+    vec3 c = uPalette[0];
+    for (int k = 1; k < 8; k++) if (float(k) == i) c = uPalette[k];
+    return c;
+  }
+  vec3 pointColor(vec3 local) {
+    if (uColorMode < 0.5) return paletteColor(floor(aTint * uPaletteSize));
+    float x = (modelMatrix * vec4(local, 1.0)).x;
+    float t = fract(x / (2.0 * uSpan) + 0.5 + uTime * uSweepSpeed + aRand * 0.06) * uPaletteSize;
+    float i = floor(t);
+    return mix(paletteColor(i), paletteColor(mod(i + 1.0, uPaletteSize)), smoothstep(0.0, 1.0, t - i));
+  }
+`;
+
 const POINT_VS = /* glsl */ `
   ${MORPH_GLSL}
+  ${COLOR_GLSL}
   uniform float uSize;
   uniform float uPixelRatio;
-  attribute float aTint;
-  varying float vTint;
+  varying vec3 vColor;
   varying float vAlpha;
   void main() {
     float e;
-    vec4 mv = modelViewMatrix * vec4(morphPos(e), 1.0);
+    vec3 p = morphPos(e);
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
     gl_PointSize = uSize * (0.6 + aRand * 0.9) * uPixelRatio * (4.2 / -mv.z);
-    vTint = aTint;
+    vColor = pointColor(p);
     vAlpha = 0.65 + 0.35 * sin(uTime * 1.7 + aRand * 60.0);
   }
 `;
 
 const POINT_FS = /* glsl */ `
-  uniform vec3 uColA;
-  uniform vec3 uColB;
-  uniform vec3 uColC;
-  uniform vec3 uAccent;
-  varying float vTint;
+  varying vec3 vColor;
   varying float vAlpha;
   void main() {
     float d = length(gl_PointCoord - 0.5);
     if (d > 0.5) discard;
     float a = smoothstep(0.5, 0.0, d);
-    vec3 col = vTint > 0.985 ? uAccent
-             : vTint < 0.5   ? mix(uColA, uColB, vTint * 2.0)
-             :                 mix(uColB, uColC, (vTint - 0.5) * 2.0);
+    vec3 col = mix(vColor, vec3(1.0), smoothstep(0.16, 0.0, d) * 0.25); // small hot core
     gl_FragColor = vec4(col, a * a * vAlpha);
     #include <colorspace_fragment>
   }
@@ -96,22 +122,28 @@ const POINT_FS = /* glsl */ `
 
 const LINE_VS = /* glsl */ `
   ${MORPH_GLSL}
+  ${COLOR_GLSL}
   varying float vE;
+  varying vec3 vColor;
   void main() {
     float e;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(morphPos(e), 1.0);
+    vec3 p = morphPos(e);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
     vE = e;
+    vColor = pointColor(p);
   }
 `;
 
 const LINE_FS = /* glsl */ `
   uniform vec3 uLineColor;
+  uniform float uUseLineColor;
   uniform float uLineOpacity;
   uniform float uMode; // 1 = fading in with the new shape, 0 = fading out with the old one
   varying float vE;
+  varying vec3 vColor;
   void main() {
     float f = uMode > 0.5 ? smoothstep(0.55, 1.0, vE) : 1.0 - smoothstep(0.0, 0.3, vE);
-    gl_FragColor = vec4(uLineColor, uLineOpacity * f);
+    gl_FragColor = vec4(uUseLineColor > 0.5 ? uLineColor : vColor, uLineOpacity * f);
     #include <colorspace_fragment>
   }
 `;
@@ -317,8 +349,11 @@ export function createMorphCloud(container, options = {}) {
   if (!container) throw new Error('morph-cloud: container element is required');
   const o = { ...DEFAULTS, ...options };
   const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const N = o.count || (container.clientWidth < 640 ? 3500 : 6000);
+  const banner = o.fit === 'banner';
+  const narrow = container.clientWidth < 640;
+  const N = o.count || (banner ? (narrow ? 4500 : 9000) : (narrow ? 3500 : 6000));
   const LINKS = o.links ?? Math.round(N * 0.35);
+  const LINK_D = o.linkDistance ?? (banner ? 0.15 : 0.22);
   const rand = mulberry32(o.seed);
 
   // Renderer — transparent so the page background shows through.
@@ -333,8 +368,10 @@ export function createMorphCloud(container, options = {}) {
   const camera = new THREE.PerspectiveCamera(o.fov, 1, 0.1, 50);
   let baseZ = o.cameraDistance;
   camera.position.set(0, 0, baseZ);
-  const group = new THREE.Group();
-  scene.add(group);
+  const stage = new THREE.Group();   // placement + banner stretch (applied after the spin)
+  const group = new THREE.Group();   // spins and tilts
+  stage.add(group);
+  scene.add(stage);
 
   // Shapes
   const shapes = o.shapes.map((s) => {
@@ -353,7 +390,7 @@ export function createMorphCloud(container, options = {}) {
     aRand[i] = rand();
     const x = gauss(rand), y = gauss(rand), z = gauss(rand), l = Math.hypot(x, y, z) || 1;
     aDir[i * 3] = x / l; aDir[i * 3 + 1] = y / l; aDir[i * 3 + 2] = z / l;
-    aTint[i] = rand() < o.accentRatio ? 1 : rand() * 0.98;
+    aTint[i] = rand();
   }
 
   const uniforms = {
@@ -362,13 +399,23 @@ export function createMorphCloud(container, options = {}) {
     uScatter: { value: reduce ? 0.12 : o.scatter },
     uSize: { value: o.pointSize },
     uPixelRatio: { value: renderer.getPixelRatio() },
-    uColA: { value: new THREE.Color(o.colors[0]) },
-    uColB: { value: new THREE.Color(o.colors[1] ?? o.colors[0]) },
-    uColC: { value: new THREE.Color(o.colors[2] ?? o.colors[1] ?? o.colors[0]) },
-    uAccent: { value: new THREE.Color(o.accent) },
-    uLineColor: { value: new THREE.Color(o.lineColor) },
+    uPalette: { value: Array.from({ length: 8 }, () => new THREE.Color()) },
+    uPaletteSize: { value: 1 },
+    uColorMode: { value: 0 },
+    uSpan: { value: 3 },
+    uSweepSpeed: { value: reduce ? o.sweepSpeed * 0.3 : o.sweepSpeed },
+    uLineColor: { value: new THREE.Color(o.lineColor || '#ffffff') },
+    uUseLineColor: { value: o.lineColor ? 1 : 0 },
     uLineOpacity: { value: o.lineOpacity },
   };
+  function applyPalette(palette, mode) {
+    const list = (typeof palette === 'string' ? PALETTES[palette] : palette) || PALETTES.ice;
+    const n = Math.max(1, Math.min(8, list.length));
+    uniforms.uPalette.value.forEach((c, i) => c.set(list[Math.min(i, n - 1)]));
+    uniforms.uPaletteSize.value = n;
+    uniforms.uColorMode.value = mode === 'sweep' ? 1 : 0;
+  }
+  applyPalette(o.palette, o.colorMode);
   const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
 
   // Points
@@ -389,7 +436,7 @@ export function createMorphCloud(container, options = {}) {
   function makeLines(mode) {
     const g = new THREE.BufferGeometry();
     const v = LINKS * 2;
-    for (const [name, size] of [['position', 3], ['aFrom', 3], ['aTo', 3], ['aDir', 3], ['aRand', 1]]) {
+    for (const [name, size] of [['position', 3], ['aFrom', 3], ['aTo', 3], ['aDir', 3], ['aRand', 1], ['aTint', 1]]) {
       g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(v * size), size));
     }
     g.setDrawRange(0, 0);
@@ -412,12 +459,13 @@ export function createMorphCloud(container, options = {}) {
         A.aDir.array[v * 3 + c] = aDir[k * 3 + c];
       }
       A.aRand.array[v] = aRand[k];
+      A.aTint.array[v] = aTint[k];
     }
     for (const a of Object.values(A)) a.needsUpdate = true;
     lines.geometry.setDrawRange(0, n);
   }
 
-  const pairsFor = (s) => (s.pairs ||= buildPairs(s.pos, N, LINKS, o.linkDistance, rand));
+  const pairsFor = (s) => (s.pairs ||= buildPairs(s.pos, N, LINKS, LINK_D, rand));
 
   // Fireflies (bokeh)
   let fireflies = null;
@@ -497,11 +545,19 @@ export function createMorphCloud(container, options = {}) {
     const w = container.clientWidth || 1, h = container.clientHeight || 1;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    baseZ = o.cameraDistance * Math.max(1, 0.9 / camera.aspect); // pull back on tall screens
+    baseZ = o.cameraDistance * (banner ? 1 : Math.max(1, 0.9 / camera.aspect)); // pull back on tall screens
     camera.position.z = baseZ;
     camera.updateProjectionMatrix();
+    const halfH = Math.tan(THREE.MathUtils.degToRad(o.fov / 2)) * baseZ, halfW = halfH * camera.aspect;
+    uniforms.uSpan.value = halfW;
+    if (banner) {
+      // Stretch after the spin, so the cloud always fills the banner edge to edge.
+      const sy = (halfH * 0.82) / o.radius, sx = Math.max(sy, (halfW * 0.97) / o.radius);
+      stage.scale.set(sx, sy, sy);
+    } else stage.scale.set(1, 1, 1);
+    if (fireflies) fireflies.scale.set(Math.max(1, halfW / 3.2), Math.max(1, halfH / 2), 1);
     const off = typeof o.offset === 'function' ? o.offset(w, h) : o.offset;
-    group.position.set(off?.[0] || 0, off?.[1] || 0, 0);
+    stage.position.set(off?.[0] || 0, off?.[1] || 0, 0);
     if (!running) renderer.render(scene, camera);
   }
   const ro = new ResizeObserver(resize);
@@ -525,7 +581,7 @@ export function createMorphCloud(container, options = {}) {
     group.rotation.x = py * 0.3;
     camera.position.x = px * 0.35;
     camera.position.y = -py * 0.25;
-    camera.lookAt(group.position.x * 0.3, group.position.y * 0.3, 0);
+    camera.lookAt(stage.position.x * 0.3, stage.position.y * 0.3, 0);
     renderer.render(scene, camera);
   }
   function update() {
@@ -556,12 +612,16 @@ export function createMorphCloud(container, options = {}) {
     next: () => morphTo(current + 1),
     prev: () => morphTo(current - 1),
     addShape,
+    setPalette(palette, mode = uniforms.uColorMode.value ? 'sweep' : 'random') {
+      applyPalette(palette, mode);
+      if (!running) renderer.render(scene, camera);
+    },
     pause() { paused = true; update(); },
     play() { paused = false; update(); },
     dispose,
     get shape() { return shapes[current].name; },
     get shapeNames() { return shapes.map((s) => s.name); },
     count: N,
-    renderer, scene, camera, group,
+    renderer, scene, camera, group, stage,
   };
 }
