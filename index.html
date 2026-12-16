@@ -440,11 +440,27 @@
       50% { opacity: 0.4; transform: scale(0.7); }
     }
 
+    /* Teaching & Supervision */
+    .teach-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+    @media (min-width: 900px) { .teach-grid { grid-template-columns: 1.4fr 1fr; } }
+    .teach-col h3 {
+      font-family: 'DM Mono', monospace; font-size: 10.5px; font-weight: 500; letter-spacing: 0.12em;
+      text-transform: uppercase; color: var(--ink-muted); margin-bottom: 14px;
+    }
+    .teach-list { list-style: none; margin: 0; padding: 0; }
+    .teach-item { padding: 14px 0; border-top: 1px solid var(--rule); }
+    .teach-item:first-child { border-top: none; padding-top: 0; }
+    .teach-meta { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--accent-2); letter-spacing: 0.04em; margin-bottom: 4px; }
+    .teach-title { font-size: 14.5px; font-weight: 700; color: var(--ink); line-height: 1.45; }
+    .teach-sub { font-size: 13px; color: var(--ink-mid); line-height: 1.6; margin-top: 3px; }
+    .teach-item .pub-action { display: inline-block; margin-top: 6px; }
+    .teach-item .r-tags { margin-top: 8px; }
+
     @media (max-width: 640px) {
       .nav-links { position: fixed; top: 58px; left: 0; right: 0; background: var(--bg);
         flex-direction: column; gap: 0; border-bottom: 1px solid var(--rule);
         max-height: 0; overflow: hidden; transition: max-height 0.3s ease; }
-      .nav-links.open { max-height: 320px; }
+      .nav-links.open { max-height: 380px; }
       .nav-links li { width: 100%; }
       .nav-links a { display: block; padding: 14px 28px; font-size: 12.5px; }
       .nav-toggle-btn { display: flex; }
@@ -473,6 +489,7 @@
         <li><a href="#publications">Papers</a></li>
         <li><a href="blog/index.html">Blog</a></li>
         <li><a href="#talks">Talks</a></li>
+        <li><a href="#teaching">Teaching</a></li>
         <li><a href="#about">About</a></li>
         <li><a href="#contact">Contact</a></li>
       </ul>
@@ -925,11 +942,77 @@
       </div>
     </section>
 
+    <!-- Teaching & Supervision -->
+    <section id="teaching">
+      <div class="section-header reveal">
+        <span class="section-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/></svg></span>
+        <span class="section-num">04</span>
+        <h2>Teaching &amp; Supervision</h2>
+      </div>
+      <p class="section-lead reveal">
+        <!-- EDIT: one-line summary -->
+        Supervising MSc research on 4D reconstruction, neural rendering, and multi-view capture at ITU Copenhagen.
+      </p>
+
+      <div class="teach-grid reveal-stagger">
+
+        <!-- ───── SUPERVISION ───── -->
+        <div class="r-card teach-col stagger-item">
+          <h3>Supervision</h3>
+          <ul class="teach-list">
+
+            <!-- COPY this <li> block for each student / thesis -->
+            <li class="teach-item">
+              <div class="teach-meta">2026 · MSc Thesis · Main supervisor</div>
+              <div class="teach-title">Thesis title goes here</div>
+              <div class="teach-sub">Student Name · IT University of Copenhagen</div>
+              <!-- optional link: <a class="pub-action" href="#" target="_blank">Thesis ↗</a> -->
+              <div class="r-tags">
+                <span class="r-tag">4DGS</span><span class="r-tag">Multi-view Video</span>
+              </div>
+            </li>
+
+            <li class="teach-item">
+              <div class="teach-meta">2025 · MSc Research Project · Co-supervisor</div>
+              <div class="teach-title">Project title goes here</div>
+              <div class="teach-sub">Student Name · IT University of Copenhagen</div>
+              <div class="r-tags">
+                <span class="r-tag">Photogrammetry</span><span class="r-tag">COLMAP</span>
+              </div>
+            </li>
+
+          </ul>
+        </div>
+
+        <!-- ───── TEACHING ───── -->
+        <div class="r-card teach-col stagger-item">
+          <h3>Teaching</h3>
+          <ul class="teach-list">
+
+            <!-- COPY this <li> block for each course / lecture / workshop -->
+            <li class="teach-item">
+              <div class="teach-meta">Spring 2026 · Teaching Assistant</div>
+              <div class="teach-title">Course name</div>
+              <div class="teach-sub">Institution · one-line description of your role</div>
+            </li>
+
+            <li class="teach-item">
+              <div class="teach-meta">2025 · Guest Lecture</div>
+              <div class="teach-title">Lecture or workshop title</div>
+              <div class="teach-sub">Course / event · Institution</div>
+            </li>
+
+          </ul>
+        </div>
+
+      </div>
+    </section>
+
     <!-- About -->
     <section id="about">
       <div class="section-header reveal">
         <span class="section-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
-        <span class="section-num">04</span>
+        <span class="section-num">05</span>
         <h2>About</h2>
       </div>
       <div class="about-body reveal">
@@ -1004,7 +1087,7 @@
     <section id="contact">
       <div class="section-header reveal">
         <span class="section-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg></span>
-        <span class="section-num">05</span>
+        <span class="section-num">06</span>
         <h2>Contact</h2>
       </div>
       <p class="reveal" style="font-size:15px; color:var(--ink-mid); margin-bottom:22px; max-width:480px;">
